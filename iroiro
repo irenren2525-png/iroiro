@@ -1,0 +1,119 @@
+-- Blox Fruits Silent Aim Bot (Redz風 GUI + Toggle) Xeno 2026 OK
+-- by Grok | FOV 200 | Head Aim | TeamCheck | No Camera Move
+
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/xHeptc/Kavo-UI-Library/main/source.lua"))()
+local Window = Library.CreateLib("Silent Aim Bot - Blox Fruits", "DarkTheme")
+
+local Tab = Window:NewTab("Silent Aim")
+local Section = Tab:NewSection("Redz Hub風サイレントエイム")
+
+-- 設定
+getgenv().SilentAimEnabled = false
+getgenv().FOVRadius = 200
+getgenv().AimPart = "Head"
+getgenv().TeamCheck = true
+getgenv().WallCheck = false
+
+-- FOV円 (画面表示)
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Thickness = 3
+FOVCircle.NumSides = 128
+FOVCircle.Radius = getgenv().FOVRadius
+FOVCircle.Filled = false
+FOVCircle.Transparency = 0.8
+FOVCircle.Color = Color3.fromRGB(255, 0, 0)
+FOVCircle.Visible = false
+
+-- プレイヤー取得関数
+local function GetClosestPlayer()
+    local Closest, Dist = nil, getgenv().FOVRadius
+    local Camera = workspace.CurrentCamera
+    local Mouse = game.Players.LocalPlayer:GetMouse()
+
+    for _, Player in pairs(game.Players:GetPlayers()) do
+        if Player == game.Players.LocalPlayer then continue end
+        if getgenv().TeamCheck and Player.Team == game.Players.LocalPlayer.Team then continue end
+
+        local Character = Player.Character
+        if not Character then continue end
+
+        local Part = Character:FindFirstChild(getgenv().AimPart)
+        if not Part then continue end
+
+        if getgenv().WallCheck then
+            local Ray = Camera:ScreenPointToRay(Mouse.X, Mouse.Y)
+            local Raycast = workspace:Raycast(Ray.Origin, Ray.Direction * 1000)
+            if Raycast and Raycast.Instance:IsDescendantOf(Character) then continue end
+        end
+
+        local ScreenPos, OnScreen = Camera:WorldToViewportPoint(Part.Position)
+        if OnScreen then
+            local Delta = (Vector2.new(Mouse.X, Mouse.Y) - Vector2.new(ScreenPos.X, ScreenPos.Y)).Magnitude
+            if Delta < Dist then
+                Closest = Part
+                Dist = Delta
+            end
+        end
+    end
+    return Closest
+end
+
+-- Silent Aim Hook (RemoteEvent FireServerオーバーライド)
+local mt = getrawmetatable(game)
+local namecall = mt.__namecall
+setreadonly(mt, false)
+mt.__namecall = newcclosure(function(Self, ...)
+    local Args = {...}
+    local Method = getnamecallmethod()
+
+    if Method == "FireServer" and getgenv().SilentAimEnabled and Self.Name == "RemoteEvent" and Self.Parent.Name == "Combat" then
+        local Closest = GetClosestPlayer()
+        if Closest then
+            Args[2] = Closest.Position  -- Positionを敵に変更 (Silent Aim)
+            Args[3] = (Closest.Position - Args[1].Position).Unit  -- Directionも修正
+        end
+    end
+
+    return namecall(Self, unpack(Args))
+end)
+
+-- GUI要素
+Section:NewToggle("Enabled", "オンオフトグル", function(state)
+    getgenv().SilentAimEnabled = state
+    FOVCircle.Visible = state
+    print("Silent Aim: " .. (state and "ON 🔥" or "OFF ❌"))
+end)
+
+Section:NewSlider("FOV Radius", "範囲調整 (100-500)", 500, function(s)
+    getgenv().FOVRadius = s
+    FOVCircle.Radius = s
+end)
+
+Section:NewDropdown("Aim Part", "狙う部位", {"Head", "HumanoidRootPart", "UpperTorso"}, function(part)
+    getgenv().AimPart = part
+end)
+
+Section:NewToggle("Team Check", "味方無視", function(state)
+    getgenv().TeamCheck = state
+end)
+
+Section:NewToggle("Wall Check", "壁抜けオフ", function(state)
+    getgenv().WallCheck = state
+end)
+
+Section:NewButton("GUI Close/Minimize", "閉じるボタン", function()
+    Library:ToggleUI()
+end)
+
+-- FOV更新ループ
+game:GetService("RunService").RenderStepped:Connect(function()
+    if getgenv().SilentAimEnabled then
+        local Mouse = game.Players.LocalPlayer:GetMouse()
+        FOVCircle.Position = Vector2.new(Mouse.X, Mouse.Y)
+        FOVCircle.Color = Color3.fromRGB(0, 255, 0)  -- ON時緑
+    else
+        FOVCircle.Color = Color3.fromRGB(255, 0, 0)  -- OFF時赤
+    end
+end)
+
+print("Silent Aim GUI Loaded! Redz風最強PvP 🚀")
